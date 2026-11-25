@@ -7,7 +7,7 @@ imported, so they live in the package init.
 import os
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
 CACHE_DIR = PROJECT_ROOT / ".cache"
 # Operations that MPS does not support fall back to the CPU instead of crashing.
 os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
