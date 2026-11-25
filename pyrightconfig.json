@@ -1,3 +1,4 @@
-[tool.basedpyright
-]
-typeCheckingMode = "standard"
+{
+  "typeCheckingMode": "standard",
+  "reportMissingTypeStubs": false
+}
