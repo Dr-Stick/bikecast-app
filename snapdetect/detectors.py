@@ -99,4 +99,4 @@ class TransformersDetector:
                     ),
                 )
             )
-            return detections
+        return detections
