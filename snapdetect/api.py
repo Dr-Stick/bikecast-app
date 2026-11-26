@@ -18,7 +18,7 @@ from snapdetect.service import (
 )
 
 ERROR_STATUS = {NotAnImage: 400, ImageTooLarge: 413, UnsupportedFormat: 415}
-REQUEST_ID_PATTERN = re.compile(r"[A-Za-z0-9_-{1,64}")
+REQUEST_ID_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
 
 def load_real_detector(settings: Settings) -> Detector:
@@ -79,7 +79,7 @@ def create_app(
             )
         except tuple(ERROR_STATUS) as exc:
             raise HTTPException(ERROR_STATUS[type(exc)], detail=str(exc)) from exc
-        return app
+    return app
 
 
 def create_app_with_ui() -> FastAPI:
