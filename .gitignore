@@ -10,3 +10,5 @@ pyrightconfig.json
 # Virtual environments
 .venv
 .cache/
+
+logs/
