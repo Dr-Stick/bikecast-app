@@ -13,7 +13,7 @@ from snapdetect.config import Settings
 SAMPLES = Path(__file__).resolve().parent / "samples"
 
 detector = load_real_detector(Settings())
-for name in ("cat.jpg", "coffee.png"):
+for name in ("cat.jpg", "coffee.jpg"):
     image = Image.open(SAMPLES / name).convert("RGB")
     started = time.perf_counter()
     detections = detector.detect(image, min_score=0.5)
