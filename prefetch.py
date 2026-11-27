@@ -36,7 +36,7 @@ def main() -> None:
     )
     model = model.eval().to(device)
 
-    image = Image.open(ROOT / "samples" / "cat.png").convert("RGB")
+    image = Image.open(ROOT / "samples" / "cat.jpg").convert("RGB")
     started = time.perf_counter()
     inputs = processor(images=image, return_tensors="pt").to(device)
     with torch.inference_mode():
