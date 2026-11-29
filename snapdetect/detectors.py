@@ -1,7 +1,6 @@
 """Detectors: one interface, a fake for tests and a real pretrained model."""
 
 import threading
-from email.policy import default
 from typing import Protocol
 
 from PIL import Image

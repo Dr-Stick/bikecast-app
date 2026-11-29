@@ -12,4 +12,5 @@ pyrightconfig.json
 .cache/
 
 logs/
-docs/
+docs*/
+

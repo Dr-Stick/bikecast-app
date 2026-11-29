@@ -72,13 +72,14 @@ def create_app(
     @app.post("/detect", response_model=DetectionResult)
     def detect(request: Request, file: UploadFile = File(...)) -> DetectionResult:
         limit = settings.max_upload_bytes
-        data = file.file.read(limit + 1)  # never read more thanwe accept
+        data = file.file.read(limit + 1)  # never read more than we accept
         try:
             return request.app.state.service.detect_bytes(
                 data, request.state.request_id
             )
         except tuple(ERROR_STATUS) as exc:
             raise HTTPException(ERROR_STATUS[type(exc)], detail=str(exc)) from exc
+
     return app
 
 

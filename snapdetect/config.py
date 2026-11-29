@@ -30,7 +30,7 @@ class Settings:
         default_factory=lambda: int(_env("MAX_UPLOAD_BYTES", str(5 * 1024**2)))
     )
     max_pixels: int = field(
-        default_factory=lambda: int(_env("MAX_PIXLES", str(25_000_000)))
+        default_factory=lambda: int(_env("MAX_PIXELS", str(25_000_000)))
     )
     log_path: Path = field(
         default_factory=lambda: Path(

@@ -6,9 +6,7 @@ validation and logging rules exist in exactly one place.
 import io
 import time
 from datetime import datetime, timezone
-from turtle import width
 
-from numpy import record
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from snapdetect.config import Settings
