@@ -3,7 +3,7 @@
 from pydantic import BaseModel, ConfigDict, Field
 
 
-class PredectionRequest(BaseModel):
+class PredictionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     season: int
     year: int
