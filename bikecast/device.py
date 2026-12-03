@@ -2,7 +2,7 @@
 
 import torch
 
-import snapdetect  # noqa: F401
+import bikecast  # noqa: F401
 
 
 def select_device(preferred: str = "") -> torch.device:

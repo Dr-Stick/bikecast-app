@@ -5,7 +5,7 @@ from typing import Protocol
 
 from PIL import Image
 
-from snapdetect.schemas import Box, Detection
+from bikecast.schemas import Box, Detection
 
 
 class Detector(Protocol):

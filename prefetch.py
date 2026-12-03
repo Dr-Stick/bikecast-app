@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent
 os.environ["HF_HOME"] = str(ROOT / ".cache" / "huggingface")
 os.environ["HF_HUB_OFFLINE"] = "0"
 
-# The same model and revision as in snapdetect/config.py.
+# The same model and revision as in bikecast/config.py.
 MODEL_ID = "ustc-community/dfine-small-coco"
 MODEL_REVISION = "f79e65b5fbb33ceb9d3ebba042955d7410c608f8"
 
@@ -23,7 +23,7 @@ def main() -> None:
     from PIL import Image
     from transformers import AutoImageProcessor, AutoModelForObjectDetection
 
-    from snapdetect.device import select_device
+    from bikecast.device import select_device
 
     print(f"1/2 Downloading {MODEL_ID} @ {MODEL_REVISION[:12]} ...")
     snapshot_download(MODEL_ID, revision=MODEL_REVISION)

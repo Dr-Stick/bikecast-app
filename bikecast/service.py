@@ -9,10 +9,10 @@ from datetime import datetime, timezone
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from snapdetect.config import Settings
-from snapdetect.detectors import Detector
-from snapdetect.logs import JsonlLogger
-from snapdetect.schemas import DetectionResult
+from bikecast.config import Settings
+from bikecast.detectors import Detector
+from bikecast.logs import JsonlLogger
+from bikecast.schemas import DetectionResult
 
 SUPPORTED_FORMATS = {"JPEG", "PNG", "WEBP"}
 

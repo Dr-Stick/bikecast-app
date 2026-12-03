@@ -6,7 +6,7 @@ from pathlib import Path
 import gradio as gr
 from fastapi import FastAPI
 
-from snapdetect.service import InputError
+from bikecast.service import InputError
 
 
 def build_ui(app: FastAPI) -> gr.Blocks:

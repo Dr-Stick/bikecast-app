@@ -3,7 +3,7 @@ from dataclasses import replace
 from conftest import SAMPLES, image_bytes, read_log
 from fastapi.testclient import TestClient
 
-from snapdetect.api import create_app
+from bikecast.api import create_app
 
 
 def post_image(client, data: bytes, name: str = "photo.png", headers=None):

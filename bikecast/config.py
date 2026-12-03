@@ -4,7 +4,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from snapdetect import PROJECT_ROOT
+from bikecast import PROJECT_ROOT
 
 # The exact model version we tested. Pinning the revision means the weights
 # cannot change under us when the authors update the model repository.

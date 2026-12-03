@@ -7,8 +7,8 @@ from pathlib import Path
 
 from PIL import Image
 
-from snapdetect.api import load_real_detector
-from snapdetect.config import Settings
+from bikecast.api import load_real_detector
+from bikecast.config import Settings
 
 SAMPLES = Path(__file__).resolve().parent / "samples"
 

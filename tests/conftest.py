@@ -6,9 +6,9 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from snapdetect.api import create_app
-from snapdetect.config import Settings
-from snapdetect.detectors import FakeDetector
+from bikecast.api import create_app
+from bikecast.config import Settings
+from bikecast.detectors import FakeDetector
 
 SAMPLES = Path(__file__).resolve().parents[1] / "samples"
 

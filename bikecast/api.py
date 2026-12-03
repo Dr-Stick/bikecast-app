@@ -6,11 +6,11 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 
-from snapdetect.config import Settings
-from snapdetect.detectors import Detector
-from snapdetect.logs import JsonlLogger
-from snapdetect.schemas import DetectionResult
-from snapdetect.service import (
+from bikecast.config import Settings
+from bikecast.detectors import Detector
+from bikecast.logs import JsonlLogger
+from bikecast.schemas import DetectionResult
+from bikecast.service import (
     DetectionService,
     ImageTooLarge,
     NotAnImage,
@@ -22,8 +22,8 @@ REQUEST_ID_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
 
 def load_real_detector(settings: Settings) -> Detector:
-    from snapdetect.detectors import TransformersDetector
-    from snapdetect.device import select_device
+    from bikecast.detectors import TransformersDetector
+    from bikecast.device import select_device
 
     detector = TransformersDetector(
         settings.model_id,
@@ -87,7 +87,7 @@ def create_app_with_ui() -> FastAPI:
     """The production entry point: API plus the Gradio UI at /ui."""
     import gradio as gr
 
-    from snapdetect.ui import build_ui
+    from bikecast.ui import build_ui
 
     app = create_app()
     return gr.mount_gradio_app(app, build_ui(app), path="/ui")
