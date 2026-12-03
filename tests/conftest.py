@@ -1,23 +1,40 @@
-import io
 import json
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from PIL import Image
 
 from bikecast.api import create_app
 from bikecast.config import Settings
-from bikecast.detectors import FakeDetector
-
-SAMPLES = Path(__file__).resolve().parents[1] / "samples"
+from bikecast.schemas import PredictionRequest
 
 
-def image_bytes(fmt: str = "PNG", size: tuple[int, int] = (64, 48)) -> bytes:
+class FakePredictor:
+    model_id = "fake-linear-regression"
 
-    buffer = io.BytesIO()
-    Image.new("RGB", size, color=(200, 30, 30)).save(buffer, format=fmt)
-    return buffer.getvalue()
+    def __init__(self, predicted_count: float = 123.5) -> None:
+        self.predicted_count = predicted_count
+        self.calls: list[PredictionRequest] = []
+
+    def predict(self, features: PredictionRequest) -> float:
+        self.calls.append(features)
+        return self.predicted_count
+
+
+@pytest.fixture
+def features() -> dict:
+    return {
+        "season": 2,
+        "month": 6,
+        "hour": 8,
+        "holiday": 0,
+        "workingday": 1,
+        "weather": 0,
+        "temp": 22.0,
+        "feel_temp": 25.0,
+        "humidity": 0.5,
+        "windspeed": 10.0,
+    }
 
 
 def read_log(path: Path) -> list[dict]:
@@ -26,17 +43,16 @@ def read_log(path: Path) -> list[dict]:
 
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
-    # Every test writes to its own log file and never touches logs/.
     return Settings(log_path=tmp_path / "requests.jsonl")
 
 
 @pytest.fixture
-def detector() -> FakeDetector:
-    return FakeDetector()
+def predictor() -> FakePredictor:
+    return FakePredictor()
 
 
 @pytest.fixture
-def client(detector: FakeDetector, settings: Settings):
-    # "with" runs the app lifespan, exactly as uvicorn does at startup.
-    with TestClient(create_app(detector=detector, settings=settings)) as c:
+def client(predictor: FakePredictor, settings: Settings):
+    # The context manager runs the startup lifespan, just as uvicorn does.
+    with TestClient(create_app(predictor=predictor, settings=settings)) as c:
         yield c
