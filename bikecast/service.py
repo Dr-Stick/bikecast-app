@@ -3,65 +3,17 @@ The HTTP API and the web UI are two front doors to this same core, so the
 validation and logging rules exist in exactly one place.
 """
 
-import io
 import time
 from datetime import datetime, timezone
-
-from PIL import Image, ImageOps, UnidentifiedImageError
 
 from bikecast.config import Settings
 from bikecast.detectors import Detector
 from bikecast.logs import JsonlLogger
-from bikecast.schemas import DetectionResult
-
-SUPPORTED_FORMATS = {"JPEG", "PNG", "WEBP"}
+from bikecast.schemas import PredictionRequest, PredictionResult
 
 
 class InputError(Exception):
     """The client sent something we refuse to process."""
-
-
-class NotAnImage(InputError):
-    pass
-
-
-class UnsupportedFormat(InputError):
-    pass
-
-
-class ImageTooLarge(InputError):
-    pass
-
-
-def decode_image(data: bytes, settings: Settings) -> Image.Image:
-    """Turn untrusted bytes into a safe RGB image, or raise an InputError."""
-    if len(data) > settings.max_upload_bytes:
-        raise ImageTooLarge(
-            f"File is {len(data)} bytes; the limit is {settings.max_upload_bytes}."
-        )
-    try:
-        image = Image.open(io.BytesIO(data))
-    except UnidentifiedImageError:
-        raise NotAnImage("The file is not a readable image.") from None
-
-    # The file name and the Content-Type header are claims made by the client.
-    # The decoded format is the evidence.
-    if image.format not in SUPPORTED_FORMATS:
-        raise UnsupportedFormat(
-            f"Format {image.format} is not supported; send JPEG, PNG or WEBP."
-        )
-    if image.width * image.height > settings.max_pixels:
-        raise ImageTooLarge(
-            f"Image has {image.width * image.height} pixels; "
-            f"the limit is {settings.max_pixels}."
-        )
-    try:
-        image.load()
-    except OSError:
-        raise NotAnImage("The image data is truncated or corrupted.") from None
-    # Phone photos store rotation in EXIF; apply it so boxes match the view.
-    image = ImageOps.exif_transpose(image)
-    return image.convert("RGB")
 
 
 class DetectionService:

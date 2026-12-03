@@ -6,7 +6,6 @@ from pydantic import BaseModel, ConfigDict, Field
 class PredictionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     season: int
-    year: int
     month: int = Field(ge=1, le=12)
     hour: int = Field(ge=0, le=23)
     holiday: int = Field(ge=0, le=1)
