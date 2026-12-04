@@ -25,7 +25,7 @@ WEATHER_MAP = {
 
 def prepare_features(df: pd.DataFrame) -> pd.DataFrame:
     """Feature engineering (training only): merge `holiday` and `workingday`."""
-    out = df.drop_duplicates().copy()  # Avoiding Side Effects
+    out = df.copy()  # Avoiding Side Effects
     day_type = np.select(
         [out["holiday"] == 1, out["workingday"] == 1],
         ["holiday", "working_day"],
