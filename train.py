@@ -19,9 +19,9 @@ from sklearn.preprocessing import StandardScaler
 from bikecast.preprocessing import (
     CAT_FEATURES,
     NUM_FEATURES,
-    add_day_type,
     encode_request,
     encode_training,
+    prepare_features,
 )
 
 MODELS_DIR = Path(__file__).resolve().parent / "models"
@@ -45,7 +45,7 @@ def main() -> None:
     df = ds["train"].to_pandas()
 
     print("2/3 Training Linear Regression ...")
-    df_model = add_day_type(df)
+    df_model = prepare_features(df)
     X = df_model.drop(columns=["count", "year"])
     y = df_model["count"]
     X_encoded = encode_training(X)
@@ -80,7 +80,7 @@ def main() -> None:
     print("3/3 Test run with the saved model ...")
     loaded = joblib.load(MODEL_PATH)
     sample = {
-        "day_type": "working_day", "season": 2, "month": 6, "hour": 8, "weather": 0,
+        "day_type": "working_day", "season": "spring", "month": 6, "hour": 8, "weather": "clear",
         "temp": 22.0, "feel_temp": 25.0, "humidity": 0.5, "windspeed": 10.0,
     }
     row = encode_request(sample, loaded["columns"])
