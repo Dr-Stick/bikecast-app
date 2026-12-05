@@ -9,8 +9,9 @@ from datetime import datetime, timezone
 
 from pydantic import ValidationError
 
+from bikecast.config import Settings
 from bikecast.logs import JsonlLogger
-from bikecast.predictor import Predictor
+from bikecast.predictors import Predictor
 from bikecast.schemas import PredictionRequest, PredictionResult
 
 
@@ -18,8 +19,14 @@ class InputError(Exception):
     """The client sent something we refuse to process."""
 
 
-def validate(data: dict) -> PredictionRequest:
-    """Turn untrusted input into PredictionRequest, or raise an InputError."""
+def validate(data: dict | PredictionRequest) -> PredictionRequest:
+    """Turn untrusted input into PredictionRequest, or raise an InputError.
+
+    The API hands over a PredictionRequest that FastAPI already validated;
+    the UI hands over a plain dict.
+    """
+    if isinstance(data, PredictionRequest):
+        return data
     try:
         return PredictionRequest.model_validate(data)
     except ValidationError as exc:
@@ -30,11 +37,16 @@ def validate(data: dict) -> PredictionRequest:
 
 
 class PredictionService:
-    def __init__(self, predictor: Predictor, logger: JsonlLogger) -> None:
+    def __init__(
+        self, predictor: Predictor, settings: Settings, logger: JsonlLogger
+    ) -> None:
         self.predictor = predictor
+        self.settings = settings
         self.logger = logger
 
-    def predict(self, data: dict, request_id: str) -> PredictionResult:
+    def predict(
+        self, data: dict | PredictionRequest, request_id: str
+    ) -> PredictionResult:
         started = time.perf_counter()
         record = {
             "ts": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
