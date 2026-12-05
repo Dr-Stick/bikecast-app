@@ -38,9 +38,18 @@ def prepare_features(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def add_interactions(encoded):
+    """Add hour x day_type columns, so each day type has its own hourly pattern."""
+    hour_cols = [c for c in encoded.columns if c.startswith("hour_")]
+    day_cols = [c for c in encoded.columns if c.startswith("day_type_")]
+    interactions = {f"{h} x {d}": encoded[h] * encoded[d] for h in hour_cols for d in day_cols}
+    return pd.concat([encoded, pd.DataFrame(interactions, index=encoded.index)], axis=1)
+
+
 def encode_training(X: pd.DataFrame) -> pd.DataFrame:
     """One-hot encode the categorical features, dropping the first category (dummy encoding)."""
-    return pd.get_dummies(X, columns=CAT_FEATURES, drop_first=True, dtype=float)
+    encoded = pd.get_dummies(X, columns=CAT_FEATURES, drop_first=True, dtype=float)
+    return add_interactions(encoded)
 
 
 def encode_request(features: dict, columns: list[str]) -> pd.DataFrame:
@@ -50,4 +59,5 @@ def encode_request(features: dict, columns: list[str]) -> pd.DataFrame:
     row_df["weather"] = row_df["weather"].replace(WEATHER_MAP)
     # No drop_first here: with a single row it would delete the only dummy column.
     row = pd.get_dummies(row_df, columns=CAT_FEATURES, dtype=float)
+    row = add_interactions(row)
     return row.reindex(columns=columns, fill_value=0.0)
