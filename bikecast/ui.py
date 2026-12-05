@@ -158,6 +158,14 @@ def create_blocks(predict: PredictFn, settings: Settings | None = None) -> gr.Bl
     def on_predict(*inputs):
         return run_prediction(predict, *inputs)
 
+    def update_feels_like(temperature: float):
+        return gr.Slider(
+            minimum=max(-5, temperature - 5),
+            maximum=min(50, temperature + 5),
+            value=temperature,
+            step=0.5,
+        )
+
     with gr.Blocks(title=settings.app_title) as demo:
         # The styles live inside the page, so they also work when the API
         # mounts this UI inside FastAPI.
@@ -180,8 +188,9 @@ def create_blocks(predict: PredictFn, settings: Settings | None = None) -> gr.Bl
             with gr.Row():
                 temp = gr.Slider(-5, 41, value=20.5, step=0.5,
                                  label="Temperature (°C)")
-                feel_temp = gr.Slider(-5, 50, value=24, step=0.5,
-                                      label="Feels like (°C)")
+                feel_temp = gr.Slider(15.5, 25.5, value=20.5, step=0.5,
+                                       label="Feels like (°C)")
+            temp.change(fn=update_feels_like, inputs=temp, outputs=feel_temp)
             with gr.Row():
                 humidity = gr.Slider(0, 100, value=63, step=1, label="Humidity (%)")
                 windspeed = gr.Slider(0, 57, value=13, step=1, label="Wind (km/h)")
