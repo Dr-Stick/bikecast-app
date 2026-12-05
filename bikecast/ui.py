@@ -10,7 +10,6 @@ import uuid
 from typing import Any, Callable
 
 import gradio as gr
-from fastapi import FastAPI
 
 from bikecast.config import Settings
 
@@ -135,21 +134,21 @@ def run_prediction(predict: PredictFn, *inputs) -> tuple[str, dict]:
     return result_html(result["predicted_count"], request_id), result
 
 
-def build_ui(app: FastAPI) -> gr.Blocks:
-    """Same entry point as SnapDetect: api.py calls build_ui(app).
+def build_ui(predict: PredictFn, settings: Settings | None = None) -> gr.Blocks:
+    """Entry point used by api.py: build_ui(predict_for_ui, settings=settings).
 
-    The UI uses the shared service stored on app.state.service, so the UI and
+    The predict function calls the shared PredictionService, so the UI and
     the API always go through the same validation and logging code.
     """
     from bikecast.service import InputError   # imported here so the UI can
                                               # still run alone with the fake
-    def predict(features: dict, request_id: str):
+    def safe_predict(features: dict, request_id: str):
         try:
-            return app.state.service.predict(features, request_id)
+            return predict(features, request_id)
         except InputError as exc:
             raise gr.Error(str(exc)) from exc   # shows a friendly pop-up
 
-    return create_blocks(predict, getattr(app.state, "settings", None))
+    return create_blocks(safe_predict, settings)
 
 
 def create_blocks(predict: PredictFn, settings: Settings | None = None) -> gr.Blocks:
