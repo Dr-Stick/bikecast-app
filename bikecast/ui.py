@@ -1,12 +1,13 @@
-"""BikeCast web interface (Gradio).
+"""Web UI front door: a Gradio form that calls the same BikeCast service.
 
-The UI only collects simple inputs, turns them into the 11 features the model
-expects, and calls a predict function. It never loads the model itself, so it
-works with the real predictor or with a fake one for testing.
+The UI only collects the inputs, turns them into the fields of
+PredictionRequest (schemas.py), and calls a predict function. It never loads
+the model itself, so it works with the real service (through the API) or with
+the fake predictor for testing.
 """
 
 import uuid
-from typing import Callable
+from typing import Any, Callable
 
 import gradio as gr
 
@@ -20,11 +21,20 @@ NAVY = "#2F4858"   # titles and text
 # ----------------------------------------------------------------- choices
 MONTHS = ["January", "February", "March", "April", "May", "June", "July",
           "August", "September", "October", "November", "December"]
-DAY_TYPES = ["Workday", "Weekend", "Holiday"]
-WEATHER = ["Clear", "Cloudy", "Light rain", "Heavy rain"]   # model codes 0-3
 
-# The model was trained on 2011-2012 only, so the UI does not ask for a year.
-MODEL_YEAR = 1   # 1 = 2012, the most recent year the model knows
+DAY_TYPES = ["Workday", "Weekend", "Holiday"]
+
+# Shown to the user from mild to severe, but each label sends the code the
+# model was trained on (dataset codes: 0 clear, 1 heavy rain, 2 mist, 3 rain).
+WEATHER = {"Clear": 0, "Mist": 2, "Light rain": 3, "Heavy rain": 1}
+
+# Season code the dataset uses for each month
+# (dataset codes: 0 fall, 1 spring, 2 summer, 3 winter).
+# Check with: df.groupby("month")["season"].agg(lambda s: s.mode()[0])
+SEASON_OF_MONTH = {1: 1, 2: 1, 3: 1,      # spring
+                   4: 2, 5: 2, 6: 2,      # summer
+                   7: 0, 8: 0, 9: 0,      # fall
+                   10: 3, 11: 3, 12: 3}   # winter
 
 CSS = f"""
 :root, .gradio-container {{
@@ -49,37 +59,33 @@ CSS = f"""
 #result .small {{ font-size: 13px; color: #C9E3DC !important; }}
 """
 
-PredictFn = Callable[[dict, str], dict]
+# A predict function takes (features, request_id) and returns either a
+# PredictionResult (real service) or a plain dict (fake predictor).
+PredictFn = Callable[[dict, str], Any]
 
 
-def month_to_season(month: int) -> int:
-    """Season code used in the dataset: 0 winter, 1 spring, 2 summer, 3 fall."""
-    if month in (12, 1, 2):
-        return 0
-    if month in (3, 4, 5):
-        return 1
-    if month in (6, 7, 8):
-        return 2
-    return 3
-
-
-def build_features(day_type: str, month_name: str, hour: int, weather: str,
-                   temp: float, humidity: int, windspeed: float) -> dict:
-    """Turn the 7 simple UI inputs into the 11 features the model needs."""
+def build_features(day_type: str, month_name: str, hour: float, weather: str,
+                   temp: float, feel_temp: float, humidity: float,
+                   windspeed: float) -> dict:
+    """Turn the form inputs into the 10 fields of PredictionRequest."""
     month = MONTHS.index(month_name) + 1
     return {
-        "season": month_to_season(month),
-        "year": MODEL_YEAR,
+        "season": SEASON_OF_MONTH[month],
         "month": month,
         "hour": int(hour),
         "holiday": 1 if day_type == "Holiday" else 0,
         "workingday": 1 if day_type == "Workday" else 0,
-        "weather": WEATHER.index(weather),
+        "weather": WEATHER[weather],
         "temp": float(temp),
-        "feel_temp": float(temp),        # simple choice: same as real temperature
-        "humidity": humidity / 100,      # the model expects 0-1, users think in %
+        "feel_temp": float(feel_temp),
+        "humidity": float(humidity) / 100,   # the model expects 0-1, users think in %
         "windspeed": float(windspeed),
     }
+
+
+def to_dict(result: Any) -> dict:
+    """The real service returns a Pydantic object, the fake returns a dict."""
+    return result.model_dump() if hasattr(result, "model_dump") else dict(result)
 
 
 def demand_label(count: float) -> str:
@@ -93,10 +99,11 @@ def demand_label(count: float) -> str:
 
 
 def result_html(count: float, request_id: str) -> str:
+    bikes = max(0, round(count))   # a linear model can go below zero at night
     return (
         '<div id="result">'
         '<div class="small">Predicted rentals</div>'
-        f'<div class="big">🚲 About {round(count)} bikes</div>'
+        f'<div class="big">🚲 About {bikes} bikes</div>'
         f'<div class="small">{demand_label(count)} · request {request_id}</div>'
         "</div>"
     )
@@ -107,29 +114,53 @@ def error_html(message: str) -> str:
 
 
 def fake_predict(features: dict, request_id: str) -> dict:
-    """Stand-in until the real model is ready. Returns made-up numbers."""
+    """Stand-in for testing without the model. Returns made-up numbers."""
     rush = features["workingday"] and features["hour"] in (8, 17, 18)
-    count = 450 if rush else 150
-    return {"request_id": request_id, "predicted_count": count}
+    count = 450.0 if rush else 150.0
+    return {"request_id": request_id, "model_id": "fake",
+            "predicted_count": count}
+
+
+def run_prediction(predict: PredictFn, *inputs) -> tuple[str, dict]:
+    """What happens when the user clicks Predict (kept outside for testing)."""
+    request_id = f"ui-{uuid.uuid4().hex[:12]}"
+    features = build_features(*inputs)
+    try:
+        result = to_dict(predict(features, request_id))
+    except gr.Error:
+        raise                                  # invalid input: show pop-up
+    except Exception:
+        return error_html("Prediction failed. Try again."), {}
+    return result_html(result["predicted_count"], request_id), result
 
 
 def build_ui(predict: PredictFn, settings: Settings | None = None) -> gr.Blocks:
-    """Create the Gradio app. `predict` is the real service or fake_predict."""
+    """Entry point used by api.py: build_ui(predict_for_ui, settings=settings).
+
+    The predict function calls the shared PredictionService, so the UI and
+    the API always go through the same validation and logging code.
+    """
+    from bikecast.service import InputError   # imported here so the UI can
+                                              # still run alone with the fake
+    def safe_predict(features: dict, request_id: str):
+        try:
+            return predict(features, request_id)
+        except InputError as exc:
+            raise gr.Error(str(exc)) from exc   # shows a friendly pop-up
+
+    return create_blocks(safe_predict, settings)
+
+
+def create_blocks(predict: PredictFn, settings: Settings | None = None) -> gr.Blocks:
+    """Build the page around any predict function (real service or fake)."""
     settings = settings or Settings()
 
-    def on_predict(day_type, month_name, hour, weather, temp, humidity, windspeed):
-        request_id = f"ui-{uuid.uuid4().hex[:12]}"
-        features = build_features(day_type, month_name, hour, weather,
-                                  temp, humidity, windspeed)
-        try:
-            result = predict(features, request_id)
-        except Exception:
-            return error_html("Prediction failed. Try again."), {}
-        return result_html(result["predicted_count"], request_id), result
+    def on_predict(*inputs):
+        return run_prediction(predict, *inputs)
 
     with gr.Blocks(title=settings.app_title) as demo:
         # The styles live inside the page, so they also work when the API
-        # mounts this UI inside FastAPI (any Gradio version).
+        # mounts this UI inside FastAPI.
         gr.HTML(f"<style>{CSS}</style>")
         gr.HTML(
             f'<div id="title"><h1>🚲 {settings.app_title}</h1>'
@@ -145,11 +176,15 @@ def build_ui(predict: PredictFn, settings: Settings | None = None) -> gr.Blocks:
 
         gr.Markdown("### 🌤️ Weather", elem_classes="section-title")
         with gr.Group():
-            weather = gr.Radio(WEATHER, value="Clear", label="Sky")
+            weather = gr.Radio(list(WEATHER), value="Clear", label="Sky")
             with gr.Row():
-                temp = gr.Slider(-5, 40, value=22, step=1, label="Temperature (°C)")
-                humidity = gr.Slider(0, 100, value=50, step=5, label="Humidity (%)")
-                windspeed = gr.Slider(0, 55, value=10, step=1, label="Wind (km/h)")
+                temp = gr.Slider(-5, 41, value=20.5, step=0.5,
+                                 label="Temperature (°C)")
+                feel_temp = gr.Slider(-5, 50, value=24, step=0.5,
+                                      label="Feels like (°C)")
+            with gr.Row():
+                humidity = gr.Slider(0, 100, value=63, step=1, label="Humidity (%)")
+                windspeed = gr.Slider(0, 57, value=13, step=1, label="Wind (km/h)")
 
         predict_btn = gr.Button("Predict", variant="primary", elem_id="predict-btn")
         result = gr.HTML(
@@ -161,7 +196,8 @@ def build_ui(predict: PredictFn, settings: Settings | None = None) -> gr.Blocks:
 
         predict_btn.click(
             on_predict,
-            inputs=[day_type, month, hour, weather, temp, humidity, windspeed],
+            inputs=[day_type, month, hour, weather, temp, feel_temp,
+                    humidity, windspeed],
             outputs=[result, raw],
         )
 
@@ -170,4 +206,4 @@ def build_ui(predict: PredictFn, settings: Settings | None = None) -> gr.Blocks:
 
 if __name__ == "__main__":
     # Run the UI alone with the fake predictor:  uv run python -m bikecast.ui
-    build_ui(fake_predict).launch()
+    create_blocks(fake_predict).launch()
