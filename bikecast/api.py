@@ -1,84 +1,72 @@
-"""HTTP front door: FastAPI routes, request ids and error mapping."""
+"""HTTP front door: prediction routes and request IDs."""
 
 import re
 import uuid
 from contextlib import asynccontextmanager
+from typing import TYPE_CHECKING
 
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import FastAPI, HTTPException, Request
 
 from bikecast.config import Settings
-from bikecast.detectors import Detector
 from bikecast.logs import JsonlLogger
-from bikecast.schemas import DetectionResult
-from bikecast.service import (
-    DetectionService,
-    ImageTooLarge,
-    NotAnImage,
-    UnsupportedFormat,
-)
+from bikecast.schemas import PredictionRequest, PredictionResult
+from bikecast.service import InputError, PredictionService
 
-ERROR_STATUS = {NotAnImage: 400, ImageTooLarge: 413, UnsupportedFormat: 415}
+if TYPE_CHECKING:
+    from bikecast.predictors import Predictor
+
 REQUEST_ID_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
 
-def load_real_detector(settings: Settings) -> Detector:
-    from bikecast.detectors import TransformersDetector
-    from bikecast.device import select_device
+def load_real_predictor(settings: Settings) -> "Predictor":
+    """Load the saved model and metadata once, during application startup."""
+    from bikecast.predictors import JoblibPredictor
 
-    detector = TransformersDetector(
-        settings.model_id,
-        settings.model_revision,
-        str(select_device(settings.device)),
-    )
-    detector.warm_up()
-    print(f"Loaded {detector.model_id} on {detector.device}")
-    return detector
+    predictor = JoblibPredictor(settings.model_path, settings.metadata_path)
+    print(f"Loaded {predictor.model_id}")
+    return predictor
 
 
 def create_app(
-    detector: Detector | None = None, settings: Settings | None = None
+    predictor: "Predictor | None" = None, settings: Settings | None = None
 ) -> FastAPI:
-    """Build the app. Tests pass a FakeDetector; production loads the model."""
+    """Build the app. Tests can inject a fake predictor instead of loading a model."""
     settings = settings or Settings()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        # Load the model once at startup, never per request.
-        app.state.service = DetectionService(
-            detector or load_real_detector(settings),
+        # The service and model are constructed once, never per request.
+        app.state.service = PredictionService(
+            predictor if predictor is not None else load_real_predictor(settings),
             settings,
             JsonlLogger(settings.log_path),
         )
         yield
 
-    app = FastAPI(title="SnapDetect", version="1.0.0", lifespan=lifespan)
+    app = FastAPI(title="BikeCast", version="1.0.0", lifespan=lifespan)
 
     @app.middleware("http")
     async def add_request_id(request: Request, call_next):
-        # Reuse the caller's id when it is safe, so logs can be joined
-        # across services; otherwise create a fresh one.
         incoming = request.headers.get("X-Request-ID", "")
-        if REQUEST_ID_PATTERN.fullmatch(incoming):
-            request_id = incoming
-        else:
-            request_id = uuid.uuid4().hex
+        request_id = (
+            incoming
+            if REQUEST_ID_PATTERN.fullmatch(incoming)
+            else uuid.uuid4().hex
+        )
         request.state.request_id = request_id
         response = await call_next(request)
         response.headers["X-Request-ID"] = request_id
         return response
 
-    # A plain "def" route: FastAPI runs it in a worker thread, so slow model
-    # inference does not block the event loop for other requests
-    @app.post("/detect", response_model=DetectionResult)
-    def detect(request: Request, file: UploadFile = File(...)) -> DetectionResult:
-        limit = settings.max_upload_bytes
-        data = file.file.read(limit + 1)  # never read more than we accept
+    # A regular def runs in a worker thread rather than blocking the event loop.
+    @app.post("/predict", response_model=PredictionResult)
+    def predict(request: Request, features: PredictionRequest) -> PredictionResult:
         try:
-            return request.app.state.service.detect_bytes(
-                data, request.state.request_id
+            return request.app.state.service.predict(
+                features, request.state.request_id
             )
-        except tuple(ERROR_STATUS) as exc:
-            raise HTTPException(ERROR_STATUS[type(exc)], detail=str(exc)) from exc
+        except InputError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     return app
 
