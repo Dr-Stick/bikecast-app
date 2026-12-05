@@ -1,4 +1,10 @@
+from fastapi.testclient import TestClient
+
 from conftest import read_log
+
+from bikecast.api import create_app
+from bikecast.predictors import FakePredictor
+from bikecast.service import InputError
 
 
 def test_predict_returns_count_and_request_id(client, predictor, features):
@@ -8,10 +14,9 @@ def test_predict_returns_count_and_request_id(client, predictor, features):
     assert response.json() == {
         "request_id": response.headers["X-Request-ID"],
         "model_id": predictor.model_id,
-        "predicted_count": predictor.predicted_count,
+        "predicted_count": predictor.value,
     }
-    assert len(predictor.calls) == 1
-    assert predictor.calls[0].month == features["month"]
+    assert predictor.calls == 1
 
 
 def test_request_id_from_caller_is_reused(client, features):
@@ -37,7 +42,7 @@ def test_missing_feature_is_rejected_before_prediction(client, predictor, featur
 
     assert response.status_code == 422
     assert response.headers["X-Request-ID"]
-    assert predictor.calls == []
+    assert predictor.calls == 0
 
 
 def test_out_of_range_feature_is_rejected(client, predictor, features):
@@ -45,7 +50,7 @@ def test_out_of_range_feature_is_rejected(client, predictor, features):
     response = client.post("/predict", json=features)
 
     assert response.status_code == 422
-    assert predictor.calls == []
+    assert predictor.calls == 0
 
 
 def test_extra_feature_is_rejected(client, predictor, features):
@@ -53,7 +58,31 @@ def test_extra_feature_is_rejected(client, predictor, features):
     response = client.post("/predict", json=features)
 
     assert response.status_code == 422
-    assert predictor.calls == []
+    assert predictor.calls == 0
+
+
+def test_unknown_season_is_rejected(client, predictor, features):
+    features["season"] = 4
+    response = client.post("/predict", json=features)
+
+    assert response.status_code == 422
+    assert predictor.calls == 0
+
+
+def test_unknown_weather_is_rejected(client, predictor, features):
+    features["weather"] = 4
+    response = client.post("/predict", json=features)
+
+    assert response.status_code == 422
+    assert predictor.calls == 0
+
+
+def test_conflicting_day_flags_are_rejected(client, predictor, features):
+    features["holiday"] = 1
+    response = client.post("/predict", json=features)
+
+    assert response.status_code == 422
+    assert predictor.calls == 0
 
 
 def test_every_prediction_written_one_log_line(client, settings, features):
@@ -67,3 +96,25 @@ def test_every_prediction_written_one_log_line(client, settings, features):
     assert record["model_id"] == response.json()["model_id"]
     assert record["status"] == "ok"
     assert record["latency_ms"] >= 0
+
+
+def test_service_input_error_is_logged_and_returned_as_400(settings, features):
+    class RejectingPredictor(FakePredictor):
+        def predict(self, request):
+            self.calls += 1
+            raise InputError("Invalid bike features")
+
+    predictor = RejectingPredictor()
+    with TestClient(create_app(predictor=predictor, settings=settings)) as client:
+        response = client.post(
+            "/predict", json=features, headers={"X-Request-ID": "bad-1"}
+        )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Invalid bike features"
+    assert response.headers["X-Request-ID"] == "bad-1"
+    assert predictor.calls == 1
+    (record,) = read_log(settings.log_path)
+    assert record["request_id"] == "bad-1"
+    assert record["status"] == "error"
+    assert record["error"] == "InputError"

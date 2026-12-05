@@ -6,19 +6,7 @@ from fastapi.testclient import TestClient
 
 from bikecast.api import create_app
 from bikecast.config import Settings
-from bikecast.schemas import PredictionRequest
-
-
-class FakePredictor:
-    model_id = "fake-linear-regression"
-
-    def __init__(self, predicted_count: float = 123.5) -> None:
-        self.predicted_count = predicted_count
-        self.calls: list[PredictionRequest] = []
-
-    def predict(self, features: PredictionRequest) -> float:
-        self.calls.append(features)
-        return self.predicted_count
+from bikecast.predictors import FakePredictor
 
 
 @pytest.fixture
@@ -48,7 +36,7 @@ def settings(tmp_path: Path) -> Settings:
 
 @pytest.fixture
 def predictor() -> FakePredictor:
-    return FakePredictor()
+    return FakePredictor(value=123.5)
 
 
 @pytest.fixture

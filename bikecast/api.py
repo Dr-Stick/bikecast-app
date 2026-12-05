@@ -5,11 +5,12 @@ import uuid
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 
 from bikecast.config import Settings
 from bikecast.logs import JsonlLogger
 from bikecast.schemas import PredictionRequest, PredictionResult
+from bikecast.service import InputError, PredictionService
 
 if TYPE_CHECKING:
     from bikecast.predictors import Predictor
@@ -35,8 +36,6 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         # The service and model are constructed once, never per request.
-        from bikecast.service import PredictionService
-
         app.state.service = PredictionService(
             predictor if predictor is not None else load_real_predictor(settings),
             settings,
@@ -62,9 +61,12 @@ def create_app(
     # A regular def runs in a worker thread rather than blocking the event loop.
     @app.post("/predict", response_model=PredictionResult)
     def predict(request: Request, features: PredictionRequest) -> PredictionResult:
-        return request.app.state.service.predict(
-            features, request.state.request_id
-        )
+        try:
+            return request.app.state.service.predict(
+                features, request.state.request_id
+            )
+        except InputError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     return app
 
