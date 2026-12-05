@@ -1,4 +1,5 @@
-"""The core of the product: bytes in, validated detections out, one log line.
+"""The core of the product: dict in, validated prediction out, one log line.
+
 The HTTP API and the web UI are two front doors to this same core, so the
 validation and logging rules exist in exactly one place.
 """
@@ -6,9 +7,11 @@ validation and logging rules exist in exactly one place.
 import time
 from datetime import datetime, timezone
 
+from pydantic import ValidationError
+
 from bikecast.config import Settings
-from bikecast.detectors import Detector
 from bikecast.logs import JsonlLogger
+from bikecast.predictors import Predictor
 from bikecast.schemas import PredictionRequest, PredictionResult
 
 
@@ -16,31 +19,46 @@ class InputError(Exception):
     """The client sent something we refuse to process."""
 
 
-class DetectionService:
+def validate(data: dict | PredictionRequest) -> PredictionRequest:
+    """Turn untrusted input into PredictionRequest, or raise an InputError.
+
+    The API hands over a PredictionRequest that FastAPI already validated;
+    the UI hands over a plain dict.
+    """
+    if isinstance(data, PredictionRequest):
+        return data
+    try:
+        return PredictionRequest.model_validate(data)
+    except ValidationError as exc:
+        problems = "; ".join(
+            f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors()
+        )
+        raise InputError(problems) from None
+
+
+class PredictionService:
     def __init__(
-        self, detector: Detector, settings: Settings, logger: JsonlLogger
+        self, predictor: Predictor, settings: Settings, logger: JsonlLogger
     ) -> None:
-        self.detector = detector
+        self.predictor = predictor
         self.settings = settings
         self.logger = logger
 
-    def detect_bytes(self, data: bytes, request_id: str) -> DetectionResult:
+    def predict(
+        self, data: dict | PredictionRequest, request_id: str
+    ) -> PredictionResult:
         started = time.perf_counter()
         record = {
             "ts": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
             "request_id": request_id,
-            "model_id": self.detector.model_id,
-            "device": self.detector.device,
-            "bytes": len(data),
+            "model_id": self.predictor.model_id,
         }
         try:
-            image = decode_image(data, self.settings)
-            detections = self.detector.detect(image, self.settings.min_score)
+            features = validate(data)
+            value = self.predictor.predict(features)
         except Exception as exc:
             record.update(
-                status="error",
-                error=type(exc).__name__,
-                latency_ms=_elapsed_ms(started),
+                status="error", error=type(exc).__name__, latency_ms=_elapsed_ms(started)
             )
             self.logger.write(record)
             raise
@@ -49,20 +67,14 @@ class DetectionService:
             status="ok",
             error=None,
             latency_ms=latency_ms,
-            image_width=image.width,
-            image_height=image.height,
-            n_detections=len(detections),
-            labels=[d.label for d in detections],
+            features=features.model_dump(),
+            predicted_count=value,
         )
         self.logger.write(record)
-        return DetectionResult(
+        return PredictionResult(
             request_id=request_id,
-            model_id=self.detector.model_id,
-            device=self.detector.device,
-            image_width=image.width,
-            image_height=image.height,
-            latency_ms=latency_ms,
-            detections=detections,
+            model_id=self.predictor.model_id,
+            predicted_count=value,
         )
 
 
