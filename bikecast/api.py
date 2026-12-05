@@ -77,5 +77,14 @@ def create_app_with_ui() -> FastAPI:
 
     from bikecast.ui import build_ui
 
-    app = create_app()
-    return gr.mount_gradio_app(app, build_ui(app), path="/ui")
+    settings = Settings()
+    app = create_app(settings=settings)
+
+    def predict_for_ui(features: dict, request_id: str) -> dict:
+        # The service is initialized during startup, before a UI callback runs.
+        result = app.state.service.predict(features, request_id)
+        return result.model_dump()
+
+    return gr.mount_gradio_app(
+        app, build_ui(predict_for_ui, settings=settings), path="/ui"
+    )
