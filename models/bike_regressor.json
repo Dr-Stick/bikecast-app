@@ -1,0 +1,19 @@
+{
+  "version": "1.0.0",
+  "features": [
+    "day_type",
+    "season",
+    "month",
+    "hour",
+    "weather",
+    "temp",
+    "feel_temp",
+    "humidity",
+    "windspeed"
+  ],
+  "metrics": {
+    "mae": 79.4131951011884,
+    "rmse": 109.27434705975675,
+    "r2": 0.6332171813350876
+  }
+}
